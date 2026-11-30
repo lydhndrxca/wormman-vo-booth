@@ -36,8 +36,10 @@ header h1 span{color:var(--accent)}
 
 main{display:grid;grid-template-columns:300px minmax(0,1fr);gap:0;min-height:calc(100vh - 62px)}
 #side{border-right:1px solid var(--line);background:var(--panel);padding:14px 10px 30px}
-#addRow{display:flex;gap:8px;padding:0 4px 12px}
-#addRow input{flex:1}
+main.solo{grid-template-columns:minmax(0,1fr)}
+main.solo #booth{margin:0 auto}
+.sname{font-family:var(--mono);font-size:14px;min-width:84px}
+.sname small{display:block;color:var(--faint);font-size:11px}
 #list{display:flex;flex-direction:column;gap:2px}
 .it{display:flex;gap:10px;align-items:center;padding:9px 10px;border-radius:10px;cursor:pointer;border:1px solid transparent;text-align:left;background:transparent;width:100%}
 .it:hover{background:var(--panel2)}
@@ -118,10 +120,6 @@ a.biglink{display:inline-block;background:var(--accent);color:#1b120c;font-weigh
 
 <main>
   <aside id="side">
-    <div id="addRow" hidden>
-      <input type="text" id="addName" placeholder="New sound, e.g. grunt" maxlength="40">
-      <button id="addBtn">Add</button>
-    </div>
     <div id="list"></div>
   </aside>
   <section id="booth"></section>
@@ -173,6 +171,17 @@ const itemsOf = mode => S.items.filter(i=>i.mode===mode);
 const itemById = id => S.items.find(i=>i.id===id);
 const takesOf = id => TAKES.filter(t=>t.itemId===id).sort((a,b)=>a.n-b.n);
 const curItem = () => itemById(S.cur[S.mode]);
+const soundName = t => `sound_${pad(t.n)}`;
+function ensureSoundBin(){
+  let bin=S.items.find(i=>i.mode==="sounds"&&i.bin);
+  if(!bin){ bin={id:uid(),mode:"sounds",bin:true,text:"My sounds"}; S.items.push(bin); }
+  // fold any sounds made with the earlier Add button into the bin
+  const old=S.items.filter(i=>i.mode==="sounds"&&!i.bin);
+  if(old.length){ let n=takesOf(bin.id).reduce((m,t)=>Math.max(m,t.n),0);
+    for(const it of old) for(const t of takesOf(it.id)){ t.itemId=bin.id; t.n=++n; DB.put("takes",t).catch(()=>{}); }
+    S.items=S.items.filter(i=>!old.includes(i)); }
+  S.cur.sounds=bin.id; return bin;
+}
 function applyNewLines(){
   for(const [label,text,note] of NEW_LINES){
     if(S.addedLines.includes(label)) continue;
@@ -257,7 +266,8 @@ async function stopRec(){
   const t={id:uid(),itemId:it.id,n,at:Date.now(),sr:ctx.sampleRate,len:data.length};
   try{ await DB.put("audio",data,t.id); await DB.put("takes",t); }catch(e){ toast("Couldn't save the take: "+e.message); return; }
   TAKES.push(t); audioCache.set(t.id,data);
-  toast(tr?`Saved take ${n} (${(data.length/t.sr).toFixed(1)}s)`:`Saved take ${n}. No clear sound found, so it wasn't trimmed.`);
+  const what=it.bin?soundName(t):`take ${n}`;
+  toast(tr?`Saved ${what} (${(data.length/t.sr).toFixed(1)}s)`:`Saved ${what}. No clear sound found, so it wasn't trimmed.`);
   renderBooth(); renderList();
 }
 
@@ -362,9 +372,9 @@ async function doExport(){
       for(let j=0;j<ts.length;j++){
         const t=ts[j]; btn.textContent=`Exporting ${++k}/${total}`;
         const d=await loadAudio(t.id); if(!d) continue;
-        let name=ts.length===1?base:`${base}_${pad(j+1)}`; while(used.has(name)) name+="b"; used.add(name);
+        let name=it.bin?soundName(t):ts.length===1?base:`${base}_${pad(j+1)}`; while(used.has(name)) name+="b"; used.add(name);
         files.push({name:`${top}/${name}.wav`,data:encodeWav(await processForExport(d,t.sr),t.sr)});
-        rows.push([`${name}.wav`,mode==="lines"?it.label:it.text,mode==="lines"?it.text:""]);
+        rows.push([`${name}.wav`,mode==="lines"?it.label:name,mode==="lines"?it.text:""]);
         await new Promise(r=>setTimeout(r,0));
       }
     }
@@ -386,7 +396,8 @@ async function saveFile(blob,name){
 function renderHeader(){
   document.querySelectorAll(".modes button").forEach(b=>b.classList.toggle("on",b.dataset.mode===S.mode));
   if(!exporting) $("#exportBtn").textContent=S.mode==="lines"?"Export lines":"Export my sounds";
-  $("#addRow").hidden=S.mode!=="sounds";
+  $("#side").hidden=S.mode==="sounds";
+  document.querySelector("main").classList.toggle("solo",S.mode==="sounds");
 }
 function renderList(){
   const items=itemsOf(S.mode), cur=S.cur[S.mode], list=$("#list");
@@ -402,6 +413,18 @@ function renderBooth(){
       ?`<div class="empty"><h2>No lines right now</h2><p>Send Claude the new lines and they'll show up here, ready to record.</p></div>`
       :`<div class="empty"><h2>Your own sounds</h2><p>Type a name in the box (like "grunt" or "laugh"), tap Add, then record as many takes as you want.</p></div>`);
     return;
+  }
+  if(it.bin){
+    b.innerHTML=`${micBanner}
+      <div class="top"><span class="count" id="count"></span></div>
+      <div id="bText">My sounds</div>
+      <div class="card">
+        <button id="recBtn" aria-label="Record"><i></i></button>
+        <div id="recInfo"><div id="recTime">0:00.0</div><div id="recState"></div></div>
+      </div>
+      <div class="takes" id="takes"></div>`;
+    $("#recBtn").onclick=()=>recording?stopRec():startRec();
+    renderTransport(); renderTakes(); return;
   }
   const items=itemsOf(S.mode), idx=items.indexOf(it);
   b.innerHTML=`${micBanner}
@@ -432,9 +455,10 @@ function renderTransport(){
   const mine=recording&&recItemId===it.id, touch=matchMedia("(pointer:coarse)").matches;
   btn.classList.toggle("on",mine); btn.setAttribute("aria-label",mine?"Stop":"Record");
   const rs=$("#recState"); rs.classList.toggle("on",mine);
-  rs.textContent=mine?"● RECORDING, tap to stop":(touch?"Tap the red button to record":"Tap the red button or press Space");
+  rs.textContent=mine?"● RECORDING, tap to stop":it.bin?"Tap to record a new sound":(touch?"Tap the red button to record":"Tap the red button or press Space");
   if(!mine) $("#recTime").textContent="0:00.0";
   const ts=takesOf(it.id), af=$("#after");
+  if(it.bin){ const c=$("#count"); if(c) c.textContent=ts.length?`${ts.length} sound${ts.length===1?"":"s"}`:"No sounds yet"; return; }
   if(mine) af.innerHTML="";
   else if(ts.length){ af.innerHTML=`<button id="againBtn">● Another take</button><button id="nextBtn" class="primary">Next →</button>`; $("#againBtn").onclick=startRec; $("#nextBtn").onclick=()=>go(1); $("#nextBtn").disabled=itemsOf(S.mode).indexOf(it)>=itemsOf(S.mode).length-1; }
   else af.innerHTML="";
@@ -446,8 +470,8 @@ function renderTakes(){
   box.innerHTML=ts.map(t=>`<div class="take" data-id="${t.id}">
     <button class="play" data-act="play" aria-label="Play take ${t.n}">▶</button>
     <canvas data-wave="${t.id}"></canvas>
-    <div class="nm">Take ${t.n}<small>${(t.len/t.sr).toFixed(1)}s</small></div>
-    <button class="del" data-act="del" aria-label="Delete take ${t.n}">✕</button></div>`).join("");
+    <div class="nm">${it.bin?soundName(t):"Take "+t.n}<small>${(t.len/t.sr).toFixed(1)}s</small></div>
+    <button class="del" data-act="del" aria-label="Delete ${it.bin?soundName(t):"take "+t.n}">✕</button></div>`).join("");
   ts.forEach(drawWave); renderPlayState();
 }
 async function drawWave(t){
@@ -481,12 +505,6 @@ $("#booth").addEventListener("click",async e=>{
     renderBooth(); renderList();
   }
 });
-function addSound(){
-  const inp=$("#addName"), name=inp.value.trim(); if(!name){ inp.focus(); return; }
-  const it={id:uid(),mode:"sounds",text:name.slice(0,40)}; S.items.push(it); S.cur.sounds=it.id; inp.value=""; save(); renderAll();
-}
-$("#addBtn").onclick=addSound;
-$("#addName").addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); addSound(); } });
 $("#exportBtn").onclick=doExport;
 $("#micSel").onchange=e=>{ S.deviceId=e.target.value; save(); enableMic(); };
 document.addEventListener("keydown",e=>{
@@ -503,7 +521,7 @@ if(window.claude) $("#claudeGate").hidden=false;
 (async()=>{
   try{ await DB.open(); }catch(e){ toast("This browser won't save takes between visits. Try Chrome, Edge or Safari."); }
   try{ if(DB.db){ const st=await DB.get("meta","state"); if(st) S={...S,...st,cur:{...S.cur,...(st.cur||{})}}; TAKES=await DB.all("takes")||[]; } }catch(e){}
-  applyNewLines();
+  applyNewLines(); ensureSoundBin();
   for(const m of ["lines","sounds"]) if(!itemById(S.cur[m])) S.cur[m]=(itemsOf(m)[0]||{}).id||null;
   renderAll(); save();
   try{ if(navigator.storage&&navigator.storage.persist) navigator.storage.persist(); }catch(e){}
