@@ -87,6 +87,7 @@ aside,section{min-height:0;overflow:auto}
 .take .nm{font-family:var(--mono);font-size:12px;min-width:110px}
 .take .nm small{display:block;color:var(--faint)}
 .take canvas{width:100%;height:40px;display:block;cursor:pointer}
+.take .tname{grid-column:1/-1;font-size:13px;padding:5px 8px;min-width:0}
 .take .acts{display:flex;gap:4px}
 .star{color:var(--faint);font-size:16px;line-height:1;padding:4px 8px}
 .star.on{color:var(--star)}
@@ -152,7 +153,7 @@ a.hdrlink{display:inline-block;background:var(--accent);color:#1b120c;font-weigh
     <div class="tabs">
       <button data-f="all" class="on">All</button>
       <button data-f="script">Lines</button>
-      <button data-f="sfx">Sound FX</button>
+      <button data-f="sfx">Your sounds</button>
       <button data-f="todo">To do</button>
     </div>
     <div id="progress"></div>
@@ -163,7 +164,7 @@ a.hdrlink{display:inline-block;background:var(--accent);color:#1b120c;font-weigh
 
   <aside id="fx">
     <h2>Global processing</h2>
-    <div class="help"><p>You hear this live when playing takes back, and it gets baked into every exported file. Raw takes are never changed.</p></div>
+    <div class="help"><p>You hear this live when playing takes back, and it gets baked into every exported file. These settings never change your recordings.</p></div>
     <div class="row"><input type="checkbox" id="bypass"><label for="bypass">Bypass (hear raw)</label></div>
     <div class="presets" id="presets"></div>
     <div class="ctl"><label>Threshold <b id="v_threshold"></b></label><input type="range" id="threshold" min="-60" max="0" step="1"></div>
@@ -178,12 +179,12 @@ a.hdrlink{display:inline-block;background:var(--accent);color:#1b120c;font-weigh
     <div class="ctl"><label>Low cut frequency <b id="v_hpFreq"></b></label><input type="range" id="hpFreq" min="40" max="200" step="5"></div>
     <hr>
     <h2>Export only</h2>
-    <div class="row"><input type="checkbox" id="trim"><label for="trim">Trim silence at start and end</label></div>
     <div class="row"><input type="checkbox" id="normalize"><label for="normalize">Normalize peaks to</label><input type="number" id="normDb" min="-12" max="0" step="0.5" style="width:70px"> dB</div>
     <div class="row"><label for="bits">WAV format</label><select id="bits"><option value="16">16-bit</option><option value="24">24-bit</option></select><span class="faint" id="srLbl"></span></div>
     <hr>
     <h2>Booth</h2>
     <div class="row"><input type="checkbox" id="autoplay"><label for="autoplay">Play each take back right after recording</label></div>
+    <div class="row"><input type="checkbox" id="autoTrim"><label for="autoTrim">Auto-trim each take: cut right before you start, and just after you stop</label></div>
     <div class="row"><input type="checkbox" id="autoNextLines"><label for="autoNextLines">Jump to next line after a take (lines only)</label></div>
     <div class="help" id="storeInfo"></div>
   </aside>
@@ -191,7 +192,7 @@ a.hdrlink{display:inline-block;background:var(--accent);color:#1b120c;font-weigh
 
 <div class="modal" id="scriptModal"><div class="box">
   <h3>Load script lines</h3>
-  <p class="muted">Paste the lines or load a .txt or .csv file. One line per row. New lines are added after any you already have, and Sound FX stay as they are.</p>
+  <p class="muted">Paste the lines or load a .txt or .csv file. One line per row. New lines are added after any you already have, and your sounds stay as they are.</p>
   <textarea id="scriptText" rows="12" placeholder="Paste Worm Man's lines here..."></textarea>
   <div class="row"><input type="file" id="scriptFile" accept=".txt,.csv,.tsv,.md,.json"></div>
   <details><summary class="muted">Optional formatting</summary>
@@ -212,9 +213,10 @@ WORM MAN: Hi          → a "Worm Man:" speaker prefix is removed</pre></details
 <div class="modal" id="exportModal"><div class="box">
   <h3>Export</h3>
   <p class="muted">Makes a .zip of WAV files with the global processing applied, plus a manifest spreadsheet (CSV) listing every file, its label and its text.</p>
-  <div class="row"><input type="radio" name="emode" id="eSel" value="sel" checked><label for="eSel"><b>Selects.</b> Starred takes. A line with no star exports its latest take. A sound effect with no star exports all of its takes, since each one is a variation.</label></div>
+  <div class="row"><input type="radio" name="emode" id="eSel" value="sel" checked><label for="eSel"><b>Selects.</b> For each line, its starred take, or its latest take if none is starred. Every one of your sounds is included (delete the ones you don't want).</label></div>
   <div class="row"><input type="radio" name="emode" id="eAll" value="all"><label for="eAll"><b>Everything.</b> Every take of every item.</label></div>
   <div class="row"><input type="checkbox" id="eRaw"><label for="eRaw">Also include the raw unprocessed takes in a separate folder</label></div>
+  <p class="faint" style="font-size:12px">For Kurt's download page: send this zip to Claude in your Worm Man VO chat.</p>
   <div id="exportStatus" class="muted" style="margin-top:10px"></div>
   <div class="foot"><button id="exportCancel">Close</button><button id="exportShare" hidden>Share zip</button><button id="exportSave" hidden>Save zip</button><button id="exportGo" class="primary">Build zip</button></div>
 </div></div>
@@ -243,86 +245,12 @@ WORM MAN: Hi          → a "Worm Man:" speaker prefix is removed</pre></details
 
 <script>
 "use strict";
-// ---------- Sound effect prompt list ----------
-const SFX = [
- {cat:"Efforts", code:"EFF", items:[
-  ["Effort, light","Small push, step up, short hop. Quick 'hup' or 'hnn'.",4],
-  ["Effort, medium","Climbing, shoving something, a solid jump.",4],
-  ["Effort, heavy strain","Lifting way too much. Long, tight, shaky.",3],
-  ["Jump","Takeoff grunt, short and springy.",4],
-  ["Land","The 'oof' on landing. Air knocked out a bit.",4],
-  ["Pull up / climb","Hauling his body up a ledge.",3],
-  ["Throw","Short sharp exhale with a push.",3],
-  ["Attack, light","Fast swing or lunge. Small yell.",4],
-  ["Attack, heavy","Big wind-up and release. Bigger yell.",3],
-  ["Squeeze through","Wriggling through a tight gap. Strained squirmy noises.",3]
- ]},
- {cat:"Damage", code:"DMG", items:[
-  ["Hit, small","Quick 'ow' or 'ugh' from a light hit.",5],
-  ["Hit, big","Heavy hit. Louder, longer pain.",4],
-  ["Squished","Getting stepped on. Squeaky, compressed, gross.",3],
-  ["Burned / sizzled","Touching something hot. Yelp into a whimper.",3],
-  ["Fall damage","Hitting the ground from too high.",3],
-  ["Knocked back","Sent flying. Surprised yell trailing off.",3],
-  ["Low health","Hurt, wheezy, struggling sounds.",3]
- ]},
- {cat:"Deaths", code:"DTH", items:[
-  ["Death, quick","Short final cry.",3],
-  ["Death, long","Dramatic, drawn out, maybe a little funny.",2],
-  ["Death, squish","Splat death. Cut off abruptly.",2],
-  ["Death, drying out","Shriveling in the sun. Dry, crackly, fading.",2]
- ]},
- {cat:"Breathing", code:"BRT", items:[
-  ["Idle breathing","Calm, slightly wet breathing. Loopable if you can.",2],
-  ["Panting","Out of breath after running or digging.",3],
-  ["Gasp","Sudden surprise or fear intake.",3],
-  ["Sniff / smell","Sniffing something out.",3],
-  ["Sigh","Tired or annoyed sigh.",3]
- ]},
- {cat:"Worm noises", code:"WRM", items:[
-  ["Squirm / wriggle","Wet, squelchy mouth noises while moving.",4],
-  ["Burrow / dig","Grunting as he tunnels into dirt.",4],
-  ["Pop out of ground","Emerging. A pop, a 'bwah', a gasp of air.",4],
-  ["Slurp","Slurping something up.",3],
-  ["Gulp / swallow","Swallowing a mouthful of dirt or a bug.",3],
-  ["Spit out dirt","'Ptoo', 'pfft', spitting grit.",3],
-  ["Gurgle","Wet throaty gurgle.",3],
-  ["Hiss","Threatened worm hiss.",3],
-  ["Chew / munch","Eating. Squishy, crunchy chewing.",3]
- ]},
- {cat:"Guttural", code:"GUT", items:[
-  ["Growl, short","Low, gross warning growl.",4],
-  ["Growl, long","Building, rumbling, menacing.",3],
-  ["Guttural roar","Big angry gross roar.",3],
-  ["Weird throat noise","Clicks, croaks, gargles. Whatever feels wormy.",5],
-  ["Burp","Short and long versions.",3],
-  ["Retch / gag","Disgusted gag.",3]
- ]},
- {cat:"Reactions", code:"RCT", items:[
-  ["Surprise","'Huh?!', 'Whoa!'",3],
-  ["Confused","'Hmm?', 'Wha...?'",3],
-  ["Disgust","'Ugh', 'Ew', 'Bleh'",3],
-  ["Scared","Whimper or yelp.",3],
-  ["Angry","Frustrated grunt or snarl.",3],
-  ["Happy / pleased","Satisfied 'mmm!' or 'heh!'",3],
-  ["Laugh, short","Quick chuckle.",3],
-  ["Laugh, big","Full laugh. Silly or villainous.",2],
-  ["Victory","Cheer or celebration noise.",3],
-  ["Taunt","Teasing noise or raspberry.",3],
-  ["Thinking","'Hmmmm...'",2]
- ]},
- {cat:"Idle and misc", code:"MSC", items:[
-  ["Hum","Idle humming, a few seconds.",2],
-  ["Yawn","Sleepy yawn.",2],
-  ["Snore","Sleeping. Try for a loopable one.",2],
-  ["Wake up","Startled awake.",2],
-  ["Cough","Dusty cough.",3],
-  ["Sneeze","Build up and release.",2],
-  ["Hiccup","Single hiccups.",3],
-  ["Shiver / cold","Brrr.",2]
- ]}
+// ---------- Your sounds (freeform) ----------
+const CUSTOM=[
+ {key:"grunt",text:"Grunts",note:"Efforts, jumps, landings, hits, strains, pain. Record as many as you like. Each take is its own sound file."},
+ {key:"death",text:"Death sounds",note:"Quick cries, long dramatic ones, splats, gurgles, fading out. Each take is its own sound file."},
+ {key:"misc",text:"Misc Worm Man sounds",note:"Squirms, slurps, gulps, laughs, weird throat noises, anything wormy. Each take is its own sound file."}
 ];
-
 // ---------- helpers ----------
 const $ = s => document.querySelector(s);
 const uid = () => Math.random().toString(36).slice(2,10) + Date.now().toString(36).slice(-4);
@@ -347,7 +275,7 @@ const DB = {
 };
 
 // ---------- state ----------
-const DEFAULT_SETTINGS = {threshold:-20,ratio:3,attack:5,release:150,knee:6,makeup:5,hpOn:true,hpFreq:80,trim:true,normalize:true,normDb:-1,bits:"24",autoplay:false,autoNextLines:false,bypass:false,deviceId:""};
+const DEFAULT_SETTINGS = {threshold:-20,ratio:3,attack:5,release:150,knee:6,makeup:5,hpOn:true,hpFreq:80,autoTrim:true,normalize:true,normDb:-1,bits:"24",autoplay:false,autoNextLines:false,bypass:false,deviceId:""};
 const PRESETS = {
   "Off":{threshold:0,ratio:1,makeup:0},
   "Gentle":{threshold:-18,ratio:2,attack:10,release:200,knee:10,makeup:3},
@@ -359,21 +287,16 @@ let S = {items:[],cur:null,filter:"all",settings:{...DEFAULT_SETTINGS}};
 let TAKES = []; // metadata: {id,itemId,n,at,sr,len,keep}
 const audioCache = new Map();
 
-function buildSfxItems(){
-  const out=[];
-  for(const g of SFX){ g.items.forEach(([name,note,target],i)=>{
-    out.push({id:uid(),kind:"sfx",group:"SFX: "+g.cat,label:`SFX_${g.code}_${pad(i+1)}_${slug(name)}`,text:name,note,target});
-  });}
-  return out;
-}
+const isSound = it => it && (it.kind==="sfx" || it.kind==="custom");
+function buildCustomItems(){ return CUSTOM.map(c=>({id:uid(),kind:"custom",group:"Your sounds",label:c.key,key:c.key,text:c.text,note:c.note})); }
 let saveT=null;
 function save(){clearTimeout(saveT);saveT=setTimeout(()=>DB.put("meta",{items:S.items,cur:S.cur,filter:S.filter,settings:S.settings,baked:S.baked||0},"state").catch(e=>toast("Save failed: "+e.message)),250);}
 
 const takesOf = id => TAKES.filter(t=>t.itemId===id).sort((a,b)=>a.n-b.n);
 const itemById = id => S.items.find(i=>i.id===id);
 function orderedItems(){
-  // lines and their alts (alts right after parent), then sfx
-  const lines=S.items.filter(i=>i.kind==="line"), alts=S.items.filter(i=>i.kind==="alt"), sfx=S.items.filter(i=>i.kind==="sfx");
+  // lines (and any old alternates that hold takes), then your sounds, then any old prompts that hold takes
+  const lines=S.items.filter(i=>i.kind==="line"), alts=S.items.filter(i=>i.kind==="alt"), sfx=S.items.filter(i=>i.kind==="custom").concat(S.items.filter(i=>i.kind==="sfx"));
   const out=[];
   for(const l of lines){out.push(l);for(const a of alts) if(a.parentId===l.id) out.push(a);}
   for(const a of alts) if(!lines.some(l=>l.id===a.parentId)) out.push(a);
@@ -382,9 +305,9 @@ function orderedItems(){
 function isDone(it){const n=takesOf(it.id).length; return it.kind==="sfx" ? n>=(it.target||1) : n>0;}
 function visibleItems(){
   const all=orderedItems(), f=S.filter;
-  if(f==="script") return all.filter(i=>i.kind!=="sfx");
-  if(f==="sfx") return all.filter(i=>i.kind==="sfx");
-  if(f==="todo") return all.filter(i=>!isDone(i) || i.id===S.cur);
+  if(f==="script") return all.filter(i=>!isSound(i));
+  if(f==="sfx") return all.filter(isSound);
+  if(f==="todo") return all.filter(i=>(!isSound(i)&&!isDone(i)) || i.kind==="custom" || i.id===S.cur);
   return all;
 }
 
@@ -480,14 +403,17 @@ async function stopRec(discard){
   if(discard){toast("Take discarded");return;}
   let len=0;for(const c of chunks)len+=c.length;
   if(len < ctx.sampleRate*0.3){toast("Too short, not saved");return;}
-  const data=new Float32Array(len);let o=0;for(const c of chunks){data.set(c,o);o+=c.length;}
+  let data=new Float32Array(len);let o=0;for(const c of chunks){data.set(c,o);o+=c.length;}
+  let raw=null, trimNote="";
+  if(S.settings.autoTrim){ const tr=autoTrim(data,ctx.sampleRate); if(tr){ raw=data; data=tr; trimNote=` Trimmed to ${(tr.length/ctx.sampleRate).toFixed(2)}s.`; } else trimNote=" No clear sound found, so it was kept untrimmed."; }
   const it=itemById(S.cur);
   const n=takesOf(it.id).reduce((m,t)=>Math.max(m,t.n),0)+1;
-  const t={id:uid(),itemId:it.id,n,at:Date.now(),sr:ctx.sampleRate,len,keep:false};
-  try{ await DB.put("audio",data,t.id); await DB.put("takes",t); }catch(e){toast("Could not save take: "+e.message);return;}
+  const t={id:uid(),itemId:it.id,n,at:Date.now(),sr:ctx.sampleRate,len:data.length,keep:false,trimmed:!!raw,name:""};
+  try{ await DB.put("audio",data,t.id); if(raw) await DB.put("audio",raw,t.id+"_raw"); await DB.put("takes",t); }catch(e){toast("Could not save take: "+e.message);return;}
+  if(trimNote) setTimeout(()=>toast(("Saved."+trimNote).trim()),0);
   TAKES.push(t); audioCache.set(t.id,data);
   lastTakeId=t.id;
-  if(S.settings.autoNextLines && it.kind!=="sfx"){ go(1); toast(`Saved ${takeName(t)}`); }
+  if(S.settings.autoNextLines && !isSound(it)){ go(1); }
   else { renderBooth(); if(S.settings.autoplay) play(t.id); }
   renderList();
 }
@@ -531,19 +457,35 @@ async function play(id){
 function stopPlayback(){ if(playing){try{playing.src.stop();}catch(e){} playing=null; renderTakesState();} }
 
 // offline render for export
-function trimSilence(d,sr){
-  const thr=dbToLin(-48); let a=0,b=d.length-1;
-  while(a<d.length&&Math.abs(d[a])<thr)a++; while(b>a&&Math.abs(d[b])<thr)b--;
-  if(a>=b) return d;
-  a=Math.max(0,a-Math.floor(sr*0.06)); b=Math.min(d.length,b+Math.floor(sr*0.2));
-  // fade edges a touch
-  const out=d.slice(a,b); const f=Math.min(Math.floor(sr*0.005),out.length/2|0);
-  for(let i=0;i<f;i++){out[i]*=i/f; out[out.length-1-i]*=i/f;}
+// Finds where the sound starts and stops and cuts there: no lead-in, a short tail.
+// Short isolated clicks (like tapping the screen to start or stop) are ignored.
+function autoTrim(d,sr){
+  const W=Math.max(1,Math.round(sr*0.005)), n=Math.floor(d.length/W);
+  if(n<10) return null;
+  const r=new Float32Array(n);
+  for(let i=0;i<n;i++){let q=0;const o=i*W;for(let k=0;k<W;k++){const v=d[o+k];q+=v*v;}r[i]=Math.sqrt(q/W);}
+  const sorted=Float32Array.from(r).sort();
+  const floor=Math.max(sorted[Math.floor(n*0.1)],1e-6), peak=sorted[n-1];
+  if(peak<dbToLin(-55)||peak<floor*dbToLin(10)) return null;
+  const thr=Math.max(floor*dbToLin(12), peak*dbToLin(-36), dbToLin(-62));
+  const low=Math.max(floor*dbToLin(4), peak*dbToLin(-48));
+  const SPAN=12, NEED=5; // 60 ms look-around, needs 25 ms of real sound
+  const count=(a,b)=>{let c=0;for(let k=Math.max(0,a);k<=Math.min(n-1,b);k++) if(r[k]>thr)c++;return c;};
+  let start=-1; for(let i=0;i<n;i++){ if(r[i]>thr && count(i,i+SPAN-1)>=NEED){start=i;break;} }
+  if(start<0) return null;
+  let end=-1; for(let i=n-1;i>=start;i--){ if(r[i]>thr && count(i-SPAN+1,i)>=NEED){end=i;break;} }
+  if(end<start) return null;
+  let b=start; while(b>0 && start-b<12 && r[b-1]>low) b--;      // catch a soft onset (up to 60 ms)
+  let e=end;   while(e<n-1 && e-end<80 && r[e+1]>low) e++;       // let the sound decay (up to 400 ms)
+  const a=Math.max(0,b*W-Math.round(sr*0.004)), z=Math.min(d.length,(e+1)*W+Math.round(sr*0.12));
+  const out=d.slice(a,z);
+  const fi=Math.min(Math.round(sr*0.002),out.length>>2); for(let i=0;i<fi;i++) out[i]*=i/fi;
+  const fo=Math.min(Math.round(sr*0.06),out.length>>2); for(let i=0;i<fo;i++) out[out.length-1-i]*=i/fo;
   return out;
 }
-async function renderProcessed(d,sr){
+async function renderProcessed(d,sr,trimmed){
   const s=S.settings;
-  const src=s.trim?trimSilence(d,sr):d;
+  const src=(!trimmed && s.autoTrim && autoTrim(d,sr)) || d;
   const oc=new OfflineAudioContext(1,src.length,sr);
   const b=oc.createBuffer(1,src.length,sr); b.copyToChannel(src,0);
   const bs=oc.createBufferSource(); bs.buffer=b;
@@ -598,7 +540,12 @@ async function download(blob,name){
   if(window.claude&&window.claude.use){ toast("Downloads aren't available in this view"); return false; }
   const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},4000);return true;
 }
-function takeName(t){const it=itemById(t.itemId);if(!it)return "orphan_"+t.n;return `WormMan_${it.label}_${it.kind==="sfx"?"v":"take"}${pad(t.n)}`;}
+// Lines use Kurt's own labels (ramble01 ...). Your sounds are grunt_01, death_02, misc_03_slurp ...
+function takeName(t,solo){const it=itemById(t.itemId);if(!it)return "orphan_"+t.n;
+  if(it.kind==="custom") return `${it.key}_${pad(t.n)}${t.name?"_"+slug(t.name).toLowerCase():""}`;
+  if(it.kind==="sfx") return `${it.label}_v${pad(t.n)}`;
+  return solo?it.label:`${it.label}_take${pad(t.n)}`;}
+const folderOf = it => it.kind==="custom" ? "Sounds/"+({grunt:"Grunts",death:"Deaths",misc:"Misc"}[it.key]||"Other") : it.kind==="sfx" ? "Sounds/Other" : "Lines";
 
 async function doExport(){
   const mode=document.querySelector('input[name=emode]:checked').value, raw=$("#eRaw").checked;
@@ -608,22 +555,26 @@ async function doExport(){
     const ts=takesOf(it.id); if(!ts.length)continue;
     let sel;
     if(mode==="all") sel=ts;
+    else if(it.kind==="custom") sel=ts;
     else { const k=ts.filter(t=>t.keep); sel=k.length?k:(it.kind==="sfx"?ts:[ts[ts.length-1]]); }
-    for(const t of sel) pick.push([it,t]);
+    const solo=sel.length===1;
+    for(const t of sel) pick.push([it,t,solo]);
   }
   if(!pick.length){st.textContent="Nothing recorded yet.";$("#exportGo").disabled=false;return;}
   const files=[], bits=+S.settings.bits;
   const rows=[["file","label","type","group","take","starred","text","note","seconds"]];
+  const used=new Set();
   for(let i=0;i<pick.length;i++){
-    const [it,t]=pick[i]; st.textContent=`Processing ${i+1} of ${pick.length}...`;
+    const [it,t,solo]=pick[i]; st.textContent=`Processing ${i+1} of ${pick.length}...`;
     const d=await loadAudio(t.id); if(!d)continue;
-    const out=await renderProcessed(d,t.sr);
-    const folder=it.kind==="sfx"?"SFX":"Lines";
-    const fn=`${folder}/${takeName(t)}.wav`;
+    const out=await renderProcessed(d,t.sr,t.trimmed||t.keepFull);
+    const folder=folderOf(it);
+    let base=takeName(t,solo); if(used.has(folder+base)) base=takeName(t,false); used.add(folder+base);
+    const fn=`${folder}/${base}.wav`;
     files.push({name:fn,data:encodeWav(out,t.sr,bits)});
-    if(raw) files.push({name:`Raw/${folder}/${takeName(t)}_raw.wav`,data:encodeWav(d,t.sr,bits)});
+    if(raw){ const rd=(t.trimmed && await DB.get("audio",t.id+"_raw")) || d; files.push({name:`Raw/${folder}/${base}_raw.wav`,data:encodeWav(rd,t.sr,bits)}); }
     const parent=it.parentId?itemById(it.parentId):null;
-    rows.push([fn,it.label,it.kind==="alt"?"alternate of "+(parent?parent.label:"?"):it.kind,it.group||"",t.n,t.keep?"yes":"",it.text,it.note||"",(out.length/t.sr).toFixed(2)]);
+    rows.push([fn,it.label,it.kind==="alt"?"alternate of "+(parent?parent.label:"?"):it.kind==="custom"?"sound: "+it.text+(t.name?" ("+t.name+")":""):it.kind,it.group||"",t.n,t.keep?"yes":"",it.text,it.note||"",(out.length/t.sr).toFixed(2)]);
     await new Promise(r=>setTimeout(r,0));
   }
   const csv=rows.map(r=>r.map(c=>{c=String(c);return /[",\n]/.test(c)?'"'+c.replace(/"/g,'""')+'"':c;}).join(",")).join("\r\n");
@@ -633,7 +584,7 @@ async function doExport(){
 `Worm Man VO export ${new Date().toLocaleString()}
 Compressor: threshold ${s.threshold} dB, ratio ${s.ratio}:1, attack ${s.attack} ms, release ${s.release} ms, knee ${s.knee} dB, makeup ${s.makeup} dB
 Low cut: ${s.hpOn?s.hpFreq+" Hz":"off"}
-Trim silence: ${s.trim?"on":"off"}  Normalize: ${s.normalize?s.normDb+" dBFS peak":"off"}
+Auto-trim: ${s.autoTrim?"on (cut right before the sound, about 0.12 s tail)":"off"}  Normalize: ${s.normalize?s.normDb+" dBFS peak":"off"}
 Format: ${bits}-bit mono WAV`)});
   st.textContent="Zipping...";
   const zip=makeZip(files);
@@ -650,7 +601,7 @@ Format: ${bits}-bit mono WAV`)});
 let builtZip=null;
 async function downloadOne(id){
   const t=TAKES.find(x=>x.id===id); const d=await loadAudio(id); if(!d)return;
-  const out=await renderProcessed(d,t.sr); download(makeZip([{name:takeName(t)+".wav",data:encodeWav(out,t.sr,+S.settings.bits)}]),takeName(t)+".zip");
+  const out=await renderProcessed(d,t.sr,t.trimmed||t.keepFull); download(makeZip([{name:takeName(t)+".wav",data:encodeWav(out,t.sr,+S.settings.bits)}]),takeName(t)+".zip");
 }
 
 // ---------- script import ----------
@@ -696,44 +647,28 @@ function addScript(parsed){
     added++;
   }
   // insert lines before sfx so order stays sensible
-  const sfx=S.items.filter(i=>i.kind==="sfx"), rest=S.items.filter(i=>i.kind!=="sfx");
+  const sfx=S.items.filter(isSound), rest=S.items.filter(i=>!isSound(i));
   S.items=rest.concat(newItems,sfx);
-  if(!itemById(S.cur) || itemById(S.cur).kind==="sfx") { const f=newItems.find(i=>i.kind==="line"); if(f && !TAKES.length) S.cur=f.id; }
+  if(!itemById(S.cur) || isSound(itemById(S.cur))) { const f=newItems.find(i=>i.kind==="line"); if(f && !TAKES.length) S.cur=f.id; }
   save(); renderAll(); return added;
 }
-function addAlt(parent,text){
-  const n=S.items.filter(i=>i.kind==="alt"&&i.parentId===parent.id).length;
-  const it={id:uid(),kind:"alt",parentId:parent.id,group:parent.group,label:`${parent.label}_alt${String.fromCharCode(65+n)}`,text,note:""};
-  const idx=S.items.indexOf(parent); S.items.splice(idx+1+n,0,it); save(); return it;
-}
-function addSfxVariant(base){
-  const it={id:uid(),kind:"sfx",group:base.group,label:base.label+"_x"+pad(S.items.filter(i=>i.label.startsWith(base.label+"_x")).length+1),text:base.text+" (extra)",note:base.note,target:1};
-  S.items.splice(S.items.indexOf(base)+1,0,it); save(); return it;
-}
-
-const BAKED_VERSION=1;
-const BAKED_SCRIPT="# Ramblers: nonsense and small talk\nramble01 | BLORP.\n> BLORP BLORP.\n> BLARP.\nramble02 | WUBBA WUBBA WUBBA\n> WUBBA?\n> WUB WUB WUB\nramble03 | MEEP MORP\n> MORP MEEP\n> MEEP. MORP. MEEP.\nramble04 | FLIBBERTY JIBBET!\n> FLIBBERTY GIBBETS!\n> JIBBETY FLIBBET!\nramble05 | SOUP.\n> SOUP?\n> MORE SOUP.\nramble06 | MY LEGS ARE NOODLES\n> NOODLE LEGS!\n> MY ARMS ARE SPAGHETTI\nramble07 | HEE HEE HEE HOO HOO HOO\n> HOO HOO HEE HEE\n> HEE HOO HEE HOO\nramble08 | HA HA HA HA HA HA HA\n> HA. HA. HA.\n> HAAA HA HA!\nramble09 | GLORP GLORP GLORP\n> GLORP.\n> GLORPITY GLORP\nramble10 | I HAVE NO BONES\n> NO BONES!\n> WHERE ARE MY BONES?\nramble11 | SNORGLE?\n> SNORGLE.\n> SNORGLE SNORGLE?\nramble12 | BEANS BEANS BEANS BEANS\n> BEANS.\n> SO MANY BEANS\nramble13 | WHO IS STEVE?\n> STEVE?\n> WHERE IS STEVE?\nramble14 | MWAH HA HA HA HA\n> MWAH HA!\n> MWEH HEH HEH\nramble15 | ZIBBLE ZABBLE ZOO\n> ZIBBLE ZABBLE!\n> ZOO ZABBLE ZIBBLE\nramble16 | EXCUSE ME. EXCUSE ME.\n> PARDON ME.\n> COMING THROUGH.\nramble17 | I LEFT THE OVEN ON\n> OVEN'S ON!\n> DID I LOCK THE DOOR?\nramble18 | TEE HEE HEE HEE\n> TEE HEE.\n> TEE HEE HOO\nramble19 | WHEEEEEE!\n> WHEE!\n> WAHOOOO!\nramble20 | IS THIS THE DENTIST?\n> DENTIST?\n> I HAVE AN APPOINTMENT\nramble21 | I AM A LAMP\n> LAMP.\n> I AM A CHAIR\nramble22 | DO YOU HAVE WIFI?\n> WIFI?\n> WHAT'S THE PASSWORD?\nramble23 | MY MOM SAYS HI\n> HI FROM MOM\n> MY DAD SAYS HI\nramble24 | IS IT TUESDAY?\n> TUESDAY?\n> FEELS LIKE TUESDAY\nramble25 | I FORGOT MY LUNCH\n> MY LUNCH!\n> WHO TOOK MY LUNCH?\nramble26 | NICE TURRET\n> COOL TURRET\n> LOVE THE TURRET\nramble27 | WE COME IN PEACE\n> PEACE!\n> WE MEAN NO HARM\nramble28 | ARE WE THERE YET?\n> THERE YET?\n> HOW MUCH FARTHER?\nramble29 | I PAID FOR PARKING\n> I VALIDATED\n> TWO HOUR PARKING\nramble30 | BLEEP BLOOP BLORP\n> BLEEP BLOOP\n> BLORP BLOOP BLEEP\nramble31 | HONK. WAIT. WRONG GUY.\n> HONK. SORRY.\n> TOOT. NOPE. WRONG GUY.\nramble32 | LEFT. LEFT. LEFT RIGHT LEFT.\n> LEFT. RIGHT. LEFT.\n> HUP TWO THREE FOUR\nramble33 | I HAVE A COUPON\n> COUPON!\n> IT'S BUY ONE GET ONE\nramble34 | THIS IS MY CARDIO\n> CARDIO!\n> LEG DAY\nramble35 | ONE OF US. ONE OF US.\n> ONE OF US.\n> JOIN US. JOIN US.\nramble36 | DIBS ON THE TURRET\n> DIBS!\n> I CALLED IT\nramble37 | SQUISH SQUISH SQUISH\n> SQUISH.\n> SQUISHY SQUISH\nramble38 | NOT THE FACE!\n> MY FACE!\n> ANYWHERE BUT THE FACE!\nramble39 | I JUST WORK HERE\n> I'M NEW HERE\n> NOT MY DEPARTMENT\nramble40 | HEH HEH HEH HEH HEH\n> HEH.\n> HEH HEH. NICE.\nramble41 | GOOP IS LIFE\n> GOOP!\n> LIFE IS GOOP\nramble42 | DOES THIS LOOK INFECTED?\n> IS THIS INFECTED?\n> SHOULD IT BE GREEN?\nramble43 | I CAN SEE MY HOUSE FROM HERE\n> MY HOUSE!\n> I CAN SEE MY MOM FROM HERE\nramble44 | WOOP WOOP WOOP WOOP\n> WOOP.\n> WOOP WOOP!\nramble45 | THERE IS NO TURRET\n> NO TURRET.\n> WHAT TURRET?\n# Ramblers: philosophy, hot dogs and nuggies\nramble46 | I AM THE GOOP AND THE GOOP IS ME\n> I AM GOOP\n> THE GOOP IS ME\nramble47 | WHAT IS THE SOUND OF ONE WORM CLAPPING?\n> ONE WORM CLAPPING?\n> WORMS CAN'T CLAP\nramble48 | ATTACHMENT IS SUFFERING. ALSO, HOT DOGS.\n> SUFFERING. ALSO HOT DOGS.\n> LET GO. EXCEPT HOT DOGS.\nramble49 | I WANT CHICKEN NUGGIES\n> I NEED NUGGIES\n> CHICKEN NUGGIES, PLEASE\nramble50 | NUGGIES. NUGGIES. NUGGIES.\n> NUGGIES.\n> NUGGIES? NUGGIES!\nramble51 | IS A HOT DOG A SANDWICH?\n> HOT DOG. SANDWICH?\n> IS CEREAL A SOUP?\nramble52 | THE SELF IS AN ILLUSION\n> NO SELF.\n> I AM AN ILLUSION\nramble53 | WE ARE ALL ONE WORM\n> ONE WORM.\n> ALL WORMS ARE ONE\nramble54 | DESCARTES WAS WRONG ABOUT ME\n> DESCARTES WAS WRONG\n> SORRY, DESCARTES\nramble55 | I THINK, THEREFORE I SQUISH\n> I THINK. I SQUISH.\n> I SQUISH, THEREFORE I AM\nramble56 | BE HERE NOW. OW.\n> NOW. OW.\n> BE HERE. OW.\nramble57 | THE OBSERVER IS THE OBSERVED\n> I OBSERVE ME\n> WHO IS WATCHING?\nramble58 | WHO IS IT THAT RUNS?\n> WHO RUNS?\n> WHO IS RUNNING?\nramble59 | NOT TWO. NOT ONE. NUGGIES.\n> NOT ONE. NUGGIES.\n> NOT TWO. TEN PIECE.\nramble60 | DO YOU HAVE ANY HONEY MUSTARD?\n> HONEY MUSTARD?\n> GOT ANY RANCH?\nramble61 | THE BUDDHA WAS A WORM ONCE\n> BUDDHA WAS A WORM\n> I WAS THE BUDDHA ONCE\nramble62 | FORM IS EMPTINESS. EMPTINESS IS GOOP.\n> EMPTINESS IS GOOP.\n> FORM IS GOOP.\nramble63 | I HAVE SEEN THE HOT DOG AT THE END OF TIME\n> I HAVE SEEN THE HOT DOG\n> THE HOT DOG AWAITS\nramble64 | NIETZSCHE OWES ME MONEY\n> NIETZSCHE OWES ME\n> KANT OWES ME TEN BUCKS\nramble65 | WHY IS THERE SOMETHING INSTEAD OF NUGGIES?\n> WHY NOT NUGGIES?\n> WHY IS THERE ANYTHING?\nramble66 | SIX PIECE OR TEN PIECE? THERE IS NO PIECE.\n> THERE IS NO PIECE.\n> SIX PIECE? NO PIECE.\nramble67 | THIS TOO SHALL SPLAT\n> ALL THINGS SPLAT\n> THIS TOO SHALL GOOP\nramble68 | I AM AWARENESS ITSELF. AND HUNGRY.\n> I AM AWARE. AND HUNGRY.\n> PURE AWARENESS. ALSO SNACKS.\nramble69 | THE MAP IS NOT THE TERRITORY. THE MAP IS HOT DOGS.\n> THE MAP IS HOT DOGS.\n> THE TERRITORY IS HOT DOGS.\nramble70 | LET GO. LET GOOP.\n> LET GOOP.\n> LET IT GOOP.\nramble71 | MUSTARD IS A STATE OF MIND\n> MUSTARD IS WITHIN\n> KETCHUP IS A STATE OF MIND\nramble72 | ARE YOU GOING TO FINISH THAT HOT DOG?\n> YOU GONNA EAT THAT?\n> FINISHING THAT HOT DOG?\nramble73 | SAMSARA IS JUST A BIG CIRCLE OF RUNNING\n> SAMSARA IS RUNNING\n> RUNNING IN CIRCLES. SAMSARA.\nramble74 | PLATO'S CAVE HAD BETTER SNACKS\n> NICE CAVE, PLATO\n> PLATO HAD SNACKS\nramble75 | I DIPPED MY EGO IN BARBECUE SAUCE\n> MY EGO NEEDS SAUCE\n> EGO. DIPPED.\nramble76 | WE COME FROM NOTHING. WE RETURN TO NUGGIES.\n> WE RETURN TO NUGGIES.\n> FROM NOTHING. TO NUGGIES.\n# Sent flying (shown on screen only in the game today)\nfly01 | WHEEEE (knocked into the air)\n> WHEE!\n> WAHOO\nfly02 | I CAN FLY (knocked into the air)\n> I'M FLYING\n> LOOK, NO LEGS\nfly03 | NOT AGAIN (knocked into the air)\n> AGAIN?!\n> EVERY TIME\nfly04 | AAAAAAAA (knocked into the air)\n> AAAH!\n> WAAAAAH\nfly05 | WORTH IT (knocked into the air)\n> NO REGRETS\n> TOTALLY WORTH IT\nfly06 | TELL MY WIFE (knocked into the air)\n> TELL BRENDA\n> TELL MY MOM\nfly07 | OH NO (knocked into the air)\n> UH OH\n> OH NO NO NO\nfly08 | MY SOUP (knocked into the air)\n> NOT MY SOUP\n> SAVE THE SOUP\nfly09 | PUT ME DOWN (knocked into the air)\n> DOWN, PLEASE\n> LET ME DOWN\nfly10 | I CAN SEE MY HOUSE (knocked into the air)\n> MY HOUSE!\n> HI, HOUSE\nfly11 | THIS IS FINE (knocked into the air)\n> I'M FINE\n> IT'S FINE\nfly12 | AGAIN! AGAIN! (knocked into the air)\n> AGAIN!\n> ONE MORE TIME!\n# Special worm men\nsmol_landing | ONE SMOL STEP FOR WORMKIND! (Commander Smol the astronaut, when he lands. His own voice.)\n> ONE SMOL STEP!\n> THE WORM HAS LANDED!\ngary_wizard_arrives | BEHOLD! I HAVE NO IDEA WHAT THIS DOES! (Gary the Grey, the wizard, when he arrives. His own voice.)\n> BEHOLD! UH...\n> NO IDEA WHAT THIS DOES!\ngary_wizard_oh | *OH* (Gary the Grey, when his staff comes down and gravity breaks)\n> OOPS\n> OH NO\ndoug_arrives | RAWR MEANS I LOVE YOU! (Doug the inflatable dinosaur, when he arrives. His own voice.)\n> RAWR!\n> RAWR. LOVE YOU.\nkazoo_balloon | *pfffffffft* (Kazoo player, shot and flying off like a balloon. A long deflating raspberry.)\n> *pfft*\n> *pffffffffft... squeak*\nwormgirl_giggle | TEE HEE HEE HEE HEE (Worm Girl, calling in more worm girls. A giggle.)\n> TEE HEE!\n> HEE HEE HEE\njanitor_arrives | HOLD ON. WE GOTTA CLEAN ALL OF THIS GOOP OFF. (Said for Gary the janitor when he comes in)\n> WE GOTTA CLEAN THIS UP.\n> HOLD ON. GOOP EVERYWHERE.\nthanks_gary | THANKS, GARY. (The worm men to Gary, when the floor is clean)\n> THANK YOU, GARY.\n> GOOD JOB, GARY.\n";
-const GAME_SFX=[
- ["Shot by the turret","Quick yelp as he gets hit mid-run.",5],
- ["Splat","The wet noise he makes turning into goop. Short.",5],
- ["Flying scream","Long yell as he sails through the air, trailing off into the distance.",4],
- ["Running babble","A few seconds of nonsense muttering while he runs. No real words.",4],
- ["Crowd of worm men","Low gibberish murmur to layer into a swarm. Do several in different pitches.",4],
- ["Big boy grunt","Low, heavy, slow version of an effort grunt.",3],
- ["Tiny swarm squeak","High, fast, squeaky little yelps.",4],
- ["Climbing into the turret","Muffled struggling and squeezing noises.",3],
- ["Conga / marching chant","Rhythmic 'hup hup hup' or humming along.",3],
- ["Cheer","Small group-style 'yaaay'.",3]
-];
+const BAKED_VERSION=2;
+// Kurt's list, word for word (from his "what the worm men say" file). Nothing else.
+const BAKED_SCRIPT="# Ramblers: nonsense and small talk\nramble01 | BLORP.\nramble02 | WUBBA WUBBA WUBBA\nramble03 | MEEP MORP\nramble04 | FLIBBERTY JIBBET!\nramble05 | SOUP.\nramble06 | MY LEGS ARE NOODLES\nramble07 | HEE HEE HEE HOO HOO HOO\nramble08 | HA HA HA HA HA HA HA\nramble09 | GLORP GLORP GLORP\nramble10 | I HAVE NO BONES\nramble11 | SNORGLE?\nramble12 | BEANS BEANS BEANS BEANS\nramble13 | WHO IS STEVE?\nramble14 | MWAH HA HA HA HA\nramble15 | ZIBBLE ZABBLE ZOO\nramble16 | EXCUSE ME. EXCUSE ME.\nramble17 | I LEFT THE OVEN ON\nramble18 | TEE HEE HEE HEE\nramble19 | WHEEEEEE!\nramble20 | IS THIS THE DENTIST?\nramble21 | I AM A LAMP\nramble22 | DO YOU HAVE WIFI?\nramble23 | MY MOM SAYS HI\nramble24 | IS IT TUESDAY?\nramble25 | I FORGOT MY LUNCH\nramble26 | NICE TURRET\nramble27 | WE COME IN PEACE\nramble28 | ARE WE THERE YET?\nramble29 | I PAID FOR PARKING\nramble30 | BLEEP BLOOP BLORP\nramble31 | HONK. WAIT. WRONG GUY.\nramble32 | LEFT. LEFT. LEFT RIGHT LEFT.\nramble33 | I HAVE A COUPON\nramble34 | THIS IS MY CARDIO\nramble35 | ONE OF US. ONE OF US.\nramble36 | DIBS ON THE TURRET\nramble37 | SQUISH SQUISH SQUISH\nramble38 | NOT THE FACE!\nramble39 | I JUST WORK HERE\nramble40 | HEH HEH HEH HEH HEH\nramble41 | GOOP IS LIFE\nramble42 | DOES THIS LOOK INFECTED?\nramble43 | I CAN SEE MY HOUSE FROM HERE\nramble44 | WOOP WOOP WOOP WOOP\nramble45 | THERE IS NO TURRET\n# Ramblers: philosophy, hot dogs and nuggies\nramble46 | I AM THE GOOP AND THE GOOP IS ME\nramble47 | WHAT IS THE SOUND OF ONE WORM CLAPPING?\nramble48 | ATTACHMENT IS SUFFERING. ALSO, HOT DOGS.\nramble49 | I WANT CHICKEN NUGGIES\nramble50 | NUGGIES. NUGGIES. NUGGIES.\nramble51 | IS A HOT DOG A SANDWICH?\nramble52 | THE SELF IS AN ILLUSION\nramble53 | WE ARE ALL ONE WORM\nramble54 | DESCARTES WAS WRONG ABOUT ME\nramble55 | I THINK, THEREFORE I SQUISH\nramble56 | BE HERE NOW. OW.\nramble57 | THE OBSERVER IS THE OBSERVED\nramble58 | WHO IS IT THAT RUNS?\nramble59 | NOT TWO. NOT ONE. NUGGIES.\nramble60 | DO YOU HAVE ANY HONEY MUSTARD?\nramble61 | THE BUDDHA WAS A WORM ONCE\nramble62 | FORM IS EMPTINESS. EMPTINESS IS GOOP.\nramble63 | I HAVE SEEN THE HOT DOG AT THE END OF TIME\nramble64 | NIETZSCHE OWES ME MONEY\nramble65 | WHY IS THERE SOMETHING INSTEAD OF NUGGIES?\nramble66 | SIX PIECE OR TEN PIECE? THERE IS NO PIECE.\nramble67 | THIS TOO SHALL SPLAT\nramble68 | I AM AWARENESS ITSELF. AND HUNGRY.\nramble69 | THE MAP IS NOT THE TERRITORY. THE MAP IS HOT DOGS.\nramble70 | LET GO. LET GOOP.\nramble71 | MUSTARD IS A STATE OF MIND\nramble72 | ARE YOU GOING TO FINISH THAT HOT DOG?\nramble73 | SAMSARA IS JUST A BIG CIRCLE OF RUNNING\nramble74 | PLATO'S CAVE HAD BETTER SNACKS\nramble75 | I DIPPED MY EGO IN BARBECUE SAUCE\nramble76 | WE COME FROM NOTHING. WE RETURN TO NUGGIES.\n# Sent flying (shown on screen only in the game today)\nfly01 | WHEEEE (knocked into the air)\nfly02 | I CAN FLY (knocked into the air)\nfly03 | NOT AGAIN (knocked into the air)\nfly04 | AAAAAAAA (knocked into the air)\nfly05 | WORTH IT (knocked into the air)\nfly06 | TELL MY WIFE (knocked into the air)\nfly07 | OH NO (knocked into the air)\nfly08 | MY SOUP (knocked into the air)\nfly09 | PUT ME DOWN (knocked into the air)\nfly10 | I CAN SEE MY HOUSE (knocked into the air)\nfly11 | THIS IS FINE (knocked into the air)\nfly12 | AGAIN! AGAIN! (knocked into the air)\n# Special worm men\nsmol_landing | ONE SMOL STEP FOR WORMKIND! (Commander Smol the astronaut, when he lands. His own voice.)\ngary_wizard_arrives | BEHOLD! I HAVE NO IDEA WHAT THIS DOES! (Gary the Grey, the wizard, when he arrives. His own voice.)\ngary_wizard_oh | *OH* (Gary the Grey, when his staff comes down and gravity breaks)\ndoug_arrives | RAWR MEANS I LOVE YOU! (Doug the inflatable dinosaur, when he arrives. His own voice.)\nkazoo_balloon | *pfffffffft* (Kazoo player, shot and flying off like a balloon. A long deflating raspberry.)\nwormgirl_giggle | TEE HEE HEE HEE HEE (Worm Girl, calling in more worm girls. A giggle.)\njanitor_arrives | HOLD ON. WE GOTTA CLEAN ALL OF THIS GOOP OFF. (Said for Gary the janitor when he comes in)\nthanks_gary | THANKS, GARY. (The worm men to Gary, when the floor is clean)\n";
+const OLD_LABEL="Recorded earlier (not on Kurt's list)";
 function applyBaked(){
-  if((S.baked||0)>=BAKED_VERSION) return;
-  const have=new Set(S.items.map(i=>i.label));
-  let skip=false; const parsed=[];
-  for(const p of parseScript(BAKED_SCRIPT)){ if(!p.isAlt) skip=have.has(slug(p.label||"")); if(!skip) parsed.push(p); }
-  const g=GAME_SFX.map(([name,note,target],i)=>({id:uid(),kind:"sfx",group:"SFX: This game",label:`SFX_GAME_${pad(i+1)}_${slug(name)}`,text:name,note,target})).filter(x=>!have.has(x.label));
-  const first=S.items.findIndex(i=>i.kind==="sfx"); S.items.splice(first<0?S.items.length:first,0,...g);
+  const v=S.baked||0; if(v>=BAKED_VERSION) return;
+  if(v<1){
+    const have=new Set(S.items.map(i=>i.label));
+    const parsed=parseScript(BAKED_SCRIPT).filter(p=>!p.isAlt && !have.has(slug(p.label||"")));
+    if(parsed.length) addScript(parsed);
+  }
+  // v2: drop the alternates and sound prompts that weren't on Kurt's list (anything already recorded is kept)
+  const hasTakes=i=>takesOf(i.id).length>0;
+  S.items=S.items.filter(i=>!(i.kind==="alt"||i.kind==="sfx") || hasTakes(i));
+  for(const i of S.items) if(i.kind==="sfx"||i.kind==="alt") i.group=OLD_LABEL;
+  if(!S.items.some(i=>i.kind==="custom")) S.items=S.items.concat(buildCustomItems());
   S.baked=BAKED_VERSION;
-  if(parsed.length) addScript(parsed);
 }
 
 // ---------- rendering ----------
@@ -743,27 +678,27 @@ function renderList(){
   for(const it of vis){
     if(it.group!==g && it.kind!=="alt"){g=it.group;html+=`<div class="grp">${esc(g)}</div>`;}
     const ts=takesOf(it.id), keep=ts.some(t=>t.keep);
-    const bd=it.kind==="sfx"?`${ts.length}/${it.target||1}`:(ts.length?`${ts.length} tk`:"");
-    html+=`<div class="it ${it.kind==="alt"?"alt":""} ${it.id===S.cur?"cur":""}" data-id="${it.id}"><div style="min-width:0"><div class="lab">${esc(it.label)}</div><div class="tx">${esc(it.text)}</div></div><div class="bd ${isDone(it)?"done":""}">${keep?"★ ":""}${bd}</div></div>`;
+    const bd=it.kind==="custom"?`${ts.length}`:it.kind==="sfx"?`${ts.length}/${it.target||1}`:(ts.length?`${ts.length} tk`:"");
+    html+=`<div class="it ${it.kind==="alt"?"alt":""} ${it.id===S.cur?"cur":""}" data-id="${it.id}"><div style="min-width:0"><div class="lab">${esc(it.kind==="custom"?it.key+"_##":it.label)}</div><div class="tx">${esc(it.text)}</div></div><div class="bd ${isDone(it)?"done":""}">${keep?"★ ":""}${bd}</div></div>`;
   }
   if(!vis.length) html=`<div class="faint" style="padding:16px">Nothing here.</div>`;
   list.innerHTML=html;
   const cur=list.querySelector(".it.cur"); if(cur){ const lr=list.getBoundingClientRect(), cr=cur.getBoundingClientRect(); if(cr.top<lr.top) list.scrollTop-=lr.top-cr.top+8; else if(cr.bottom>lr.bottom) list.scrollTop+=cr.bottom-lr.bottom+8; }
-  const all=orderedItems(), lines=all.filter(i=>i.kind!=="sfx"), fx=all.filter(i=>i.kind==="sfx");
-  $("#progress").textContent=`Lines ${lines.filter(isDone).length}/${lines.length} · Sound FX ${fx.filter(isDone).length}/${fx.length} · ${TAKES.length} takes`;
+  const all=orderedItems(), lines=all.filter(i=>i.kind==="line"), cs=all.filter(i=>i.kind==="custom");
+  const nSounds=cs.reduce((m,i)=>m+takesOf(i.id).length,0);
+  $("#progress").textContent=`Lines ${lines.filter(isDone).length}/${lines.length} · Your sounds ${nSounds} · ${TAKES.length} takes`;
 }
 function renderBooth(){
   const b=$("#booth"); const it=itemById(S.cur);
-  if(!it){ b.innerHTML=`<div class="empty"><h2>Pick something to record</h2><p>Load your friend's lines with <b>Load script</b>, or pick a sound effect from the list on the left.</p></div>`; return; }
+  if(!it){ b.innerHTML=`<div class="empty"><h2>Pick something to record</h2><p>Pick a line or one of your sounds from the list.</p></div>`; return; }
   const parent=it.parentId?itemById(it.parentId):null;
   const hasLines=S.items.some(i=>i.kind==="line");
   b.innerHTML=`
     ${!stream?`<div class="banner">${micError?esc(micError):"Click <b>Enable mic</b> at the top to start. You'll be asked for mic permission."}</div>`:""}
-    ${!hasLines&&it.kind==="sfx"?`<div class="banner">No script lines loaded yet. Use <b>Load script</b> to add your friend's lines. Sound FX are ready to go below.</div>`:""}
-    <div class="cardtop"><span class="chip">${esc(it.label)}</span><span class="chip kind">${it.kind==="sfx"?"Sound effect":it.kind==="alt"?"Alternate":"Line"}</span><span class="faint">${esc(it.group||"")}</span>
+    <div class="cardtop"><span class="chip">${esc(it.kind==="custom"?it.key+"_##":it.label)}</span><span class="chip kind">${it.kind==="custom"?"Your sound":it.kind==="sfx"?"Sound effect":it.kind==="alt"?"Alternate":"Line"}</span><span class="faint">${esc(it.group||"")}</span>
       <div class="spacer"></div><span id="target"></span><span class="navb"><button class="small ghost" id="prevBtn" title="Previous item">← Prev</button><button class="small ghost" id="nextSmall" title="Next item">Next →</button></span></div>
     ${parent?`<div id="bParent">Alternate of <b>${esc(parent.label)}</b>: “${esc(parent.text)}”</div>`:""}
-    <div id="bText" class="${it.kind==="sfx"?"sfx":""}">${esc(it.text)}</div>
+    <div id="bText" class="${isSound(it)?"sfx":""}">${esc(it.text)}</div>
     <div id="bNote">${esc(it.note||"")}</div>
     <div class="transport">
       <button id="recBtn" title="Record (Space)"><i></i></button>
@@ -773,22 +708,14 @@ function renderBooth(){
     <div class="takes" id="takes"></div>
     <div class="edrow">
       <button class="small" id="editBtn">Edit text</button>
-      ${it.kind!=="sfx"?`<button class="small" id="altBtn">+ Add alternate</button>`:`<button class="small" id="moreBtn">+ Extra slot for this sound</button><button class="small" id="tgtBtn">Target: ${it.target||1} variations</button>`}
       <div class="spacer"></div>
-      <button class="small ghost" id="rmItem">Remove item</button>
-    </div>
-    <div class="edrow" id="altRow" hidden><input type="text" id="altInput" placeholder="Alternate line text" style="flex:1;min-width:0"><button class="small primary" id="altSave">Add alternate</button></div>`;
+      ${it.kind==="custom"?"":`<button class="small ghost" id="rmItem">Remove item</button>`}
+    </div>`;
   $("#recBtn").onclick=()=>recording?stopRec():startRec();
   $("#editBtn").onclick=toggleEdit; $("#prevBtn").onclick=()=>go(-1); $("#nextSmall").onclick=()=>go(1);
-  const ab=$("#altBtn"); if(ab){ const row=$("#altRow"), inp=$("#altInput");
-    const addIt=()=>{const tx=inp.value.trim();if(!tx)return;const a=addAlt(it.kind==="alt"?parent:it,tx);inp.value="";row.hidden=true;renderList();toast("Added "+a.label);};
-    ab.onclick=()=>{row.hidden=!row.hidden;if(!row.hidden)inp.focus();};
-    $("#altSave").onclick=addIt; inp.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();addIt();}}); }
-  const mb=$("#moreBtn"); if(mb) mb.onclick=()=>{const n=addSfxVariant(it);S.cur=n.id;save();renderAll();};
-  const tb=$("#tgtBtn"); if(tb) tb.onclick=()=>{it.target=(it.target||1)%8+1;save();renderBooth();renderList();};
-  armTwoClick($("#rmItem"),"Really remove?",async()=>{
+  if($("#rmItem")) armTwoClick($("#rmItem"),"Really remove?",async()=>{
     const kids=S.items.filter(i=>i.parentId===it.id);
-    for(const x of [it,...kids]){ for(const t of takesOf(x.id)){await DB.del("takes",t.id);await DB.del("audio",t.id);} TAKES=TAKES.filter(t=>t.itemId!==x.id); }
+    for(const x of [it,...kids]){ for(const t of takesOf(x.id)){await DB.del("takes",t.id);await DB.del("audio",t.id);await DB.del("audio",t.id+"_raw");} TAKES=TAKES.filter(t=>t.itemId!==x.id); }
     const vis=visibleItems(); const idx=vis.indexOf(it);
     S.items=S.items.filter(i=>i!==it&&i.parentId!==it.id);
     const nv=visibleItems(); S.cur=nv.length?nv[Math.min(idx,nv.length-1)].id:null; save(); renderAll();
@@ -810,20 +737,20 @@ function renderTransport(){
   const ts=takesOf(it.id), af=$("#after");
   if(recording){af.innerHTML="";}
   else if(ts.length){
-    const sfx=it.kind==="sfx";
-    af.innerHTML=`<button id="againBtn">${sfx?"● Another one":"● Another take"} <kbd>Space</kbd></button><button id="nextBtn" class="primary">Next → <kbd>Enter</kbd></button>`;
+    const sfx=isSound(it);
+    af.innerHTML=`<button id="againBtn">${sfx?"● Record another":"● Another take"} <kbd>Space</kbd></button><button id="nextBtn" class="primary">Next → <kbd>Enter</kbd></button>`;
     $("#againBtn").onclick=startRec; $("#nextBtn").onclick=()=>go(1);
   } else af.innerHTML=`<button id="skipBtn" class="ghost">Skip →</button>`, $("#skipBtn").onclick=()=>go(1);
-  const tg=$("#target"); if(tg){ tg.textContent=it.kind==="sfx"?`${ts.length} of ${it.target||1} variations`:`${ts.length} take${ts.length===1?"":"s"}`; }
+  const tg=$("#target"); if(tg){ tg.textContent=it.kind==="custom"?`${ts.length} sound${ts.length===1?"":"s"}`:it.kind==="sfx"?`${ts.length} of ${it.target||1} variations`:`${ts.length} take${ts.length===1?"":"s"}`; }
 }
 function renderTakes(){
   const it=itemById(S.cur), box=$("#takes"); if(!box)return;
   const ts=takesOf(it.id).slice().reverse();
   if(!ts.length){box.innerHTML=`<div class="faint">No takes yet.</div>`;return;}
   box.innerHTML=ts.map(t=>`<div class="take ${t.keep?"keep":""}" data-id="${t.id}">
-    <div class="nm">${it.kind==="sfx"?"v":"Take "}${pad(t.n)}<small>${(t.len/t.sr).toFixed(1)}s · ${new Date(t.at).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})}</small></div>
+    <div class="nm">${it.kind==="custom"?esc(it.key)+"_":it.kind==="sfx"?"v":"Take "}${pad(t.n)}<small>${(t.len/t.sr).toFixed(1)}s · ${new Date(t.at).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})}</small></div>
     <canvas data-play="${t.id}"></canvas>
-    <div class="acts"><button class="small" data-act="play">▶</button><button class="star ghost ${t.keep?"on":""}" data-act="star" title="Keeper (S)">★</button><button class="small ghost" data-act="dl" title="Download this take (processed WAV in a zip)">⤓</button><button class="small ghost" data-act="del" title="Delete take">✕</button></div></div>`).join("");
+    <div class="acts"><button class="small" data-act="play">▶</button><button class="small ghost" data-act="trim" title="${t.trimmed?"Undo the trim (restore the full recording)":"Trim the silence off this take"}">${t.trimmed?"↺":"✂"}</button>${it.kind==="custom"?"":`<button class="star ghost ${t.keep?"on":""}" data-act="star" title="Keeper (S)">★</button>`}<button class="small ghost" data-act="dl" title="Download this take (processed WAV in a zip)">⤓</button><button class="small ghost" data-act="del" title="Delete take">✕</button></div>${it.kind==="custom"?`<input type="text" class="tname" data-name="${t.id}" value="${esc(t.name||"")}" placeholder="Name it (optional), e.g. jump" maxlength="40">`:""}</div>`).join("");
   ts.forEach(t=>drawWave(t));
   renderTakesState();
 }
@@ -848,12 +775,17 @@ $("#booth").addEventListener("click",async e=>{
   const take=e.target.closest(".take"); if(!take)return; const id=take.dataset.id; const t=TAKES.find(x=>x.id===id);
   const act=e.target.dataset.act||(e.target.tagName==="CANVAS"?"play":null);
   if(act==="play"){ if(playing&&playing.id===id) stopPlayback(); else play(id); }
+  if(act==="trim"){ e.target.disabled=true;
+    if(t.trimmed){ const rawD=await DB.get("audio",t.id+"_raw"); if(rawD){ await DB.put("audio",rawD,t.id); await DB.del("audio",t.id+"_raw"); audioCache.set(t.id,rawD); t.len=rawD.length; } t.trimmed=false; t.keepFull=true; await DB.put("takes",t); toast("Trim undone. This take stays full length."); }
+    else { const d=await loadAudio(t.id); const tr=d&&autoTrim(d,t.sr); if(!tr){ toast("No clear sound found to trim"); e.target.disabled=false; return; } await DB.put("audio",d,t.id+"_raw"); await DB.put("audio",tr,t.id); audioCache.set(t.id,tr); t.len=tr.length; t.trimmed=true; t.keepFull=false; await DB.put("takes",t); toast(`Trimmed to ${(tr.length/t.sr).toFixed(2)}s`); }
+    if(playing&&playing.id===id) stopPlayback(); renderTakes(); return; }
   if(act==="star"){ t.keep=!t.keep; await DB.put("takes",t); renderTakes(); renderList(); }
   if(act==="dl"){ downloadOne(id); }
-  if(act==="del"){ const btn=e.target; if(btn.dataset.armed){ if(playing&&playing.id===id)stopPlayback(); await DB.del("takes",id); await DB.del("audio",id); TAKES=TAKES.filter(x=>x.id!==id); audioCache.delete(id); renderTakes(); renderTransport(); renderList(); } else { btn.dataset.armed=1; btn.textContent="Delete?"; setTimeout(()=>{if(btn.isConnected){delete btn.dataset.armed;btn.textContent="✕";}},2500);} }
+  if(act==="del"){ const btn=e.target; if(btn.dataset.armed){ if(playing&&playing.id===id)stopPlayback(); await DB.del("takes",id); await DB.del("audio",id); await DB.del("audio",id+"_raw"); TAKES=TAKES.filter(x=>x.id!==id); audioCache.delete(id); renderTakes(); renderTransport(); renderList(); } else { btn.dataset.armed=1; btn.textContent="Delete?"; setTimeout(()=>{if(btn.isConnected){delete btn.dataset.armed;btn.textContent="✕";}},2500);} }
 });
 function armTwoClick(btn,label,fn){const orig=btn.textContent;btn.onclick=()=>{if(btn.dataset.armed){fn();}else{btn.dataset.armed=1;btn.textContent=label;setTimeout(()=>{if(btn.isConnected){delete btn.dataset.armed;btn.textContent=orig;}},2500);}};}
 
+$("#booth").addEventListener("change",async e=>{ const id=e.target.dataset&&e.target.dataset.name; if(!id)return; const t=TAKES.find(x=>x.id===id); if(!t)return; t.name=e.target.value.trim().slice(0,40); await DB.put("takes",t); });
 $("#list").addEventListener("click",e=>{const el=e.target.closest(".it");if(!el||recording)return;S.cur=el.dataset.id;save();stopPlayback();renderList();renderBooth();});
 document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>{document.querySelectorAll(".tabs button").forEach(x=>x.classList.toggle("on",x===b));S.filter=b.dataset.f;save();renderList();});
 
@@ -871,12 +803,12 @@ const FXFMT={threshold:v=>v+" dB",ratio:v=>v+":1",attack:v=>v+" ms",release:v=>v
 function renderFx(){
   const s=S.settings;
   for(const k of FXKEYS){$("#"+k).value=s[k];$("#v_"+k).textContent=FXFMT[k](s[k]);}
-  for(const k of ["bypass","hpOn","trim","normalize","autoplay","autoNextLines"]) $("#"+k).checked=!!s[k];
+  for(const k of ["bypass","hpOn","autoTrim","normalize","autoplay","autoNextLines"]) $("#"+k).checked=!!s[k];
   $("#normDb").value=s.normDb; $("#bits").value=s.bits;
   $("#presets").innerHTML=Object.keys(PRESETS).map(p=>`<button data-p="${p}">${p}</button>`).join("");
 }
 for(const k of FXKEYS) $("#"+k).addEventListener("input",e=>{S.settings[k]=+e.target.value;$("#v_"+k).textContent=FXFMT[k](S.settings[k]);if(ctx)applyParams(playHP,playComp,playMake);save();});
-for(const k of ["bypass","hpOn","trim","normalize","autoplay","autoNextLines"]) $("#"+k).addEventListener("change",e=>{S.settings[k]=e.target.checked;if(ctx)routePlay();save();});
+for(const k of ["bypass","hpOn","autoTrim","normalize","autoplay","autoNextLines"]) $("#"+k).addEventListener("change",e=>{S.settings[k]=e.target.checked;if(ctx)routePlay();save();});
 $("#normDb").addEventListener("change",e=>{S.settings.normDb=Math.min(0,+e.target.value||-1);save();});
 $("#bits").addEventListener("change",e=>{S.settings.bits=e.target.value;save();});
 $("#presets").addEventListener("click",e=>{const p=e.target.dataset.p;if(!p)return;Object.assign(S.settings,{attack:5,release:150,knee:6},PRESETS[p]);renderFx();if(ctx)applyParams(playHP,playComp,playMake);save();toast("Preset: "+p);});
@@ -889,7 +821,7 @@ $("#scriptBtn").onclick=()=>openM("#scriptModal");
 $("#scriptCancel").onclick=()=>closeM("#scriptModal");
 $("#scriptFile").onchange=async e=>{const f=e.target.files[0];if(f)$("#scriptText").value=await f.text();};
 $("#scriptAdd").onclick=()=>{const p=parseScript($("#scriptText").value);if(!p.length){toast("No lines found");return;}const n=addScript(p);closeM("#scriptModal");$("#scriptText").value="";toast(`Added ${n} lines`);};
-armTwoClick($("#clearUnrecorded"),"Click again to remove",()=>{const before=S.items.length;S.items=S.items.filter(i=>i.kind==="sfx"||takesOf(i.id).length||S.items.some(k=>k.parentId===i.id&&takesOf(k.id).length));if(!itemById(S.cur))S.cur=(visibleItems()[0]||{}).id||null;save();renderAll();toast(`Removed ${before-S.items.length}`);closeM("#scriptModal");});
+armTwoClick($("#clearUnrecorded"),"Click again to remove",()=>{const before=S.items.length;S.items=S.items.filter(i=>isSound(i)||takesOf(i.id).length||S.items.some(k=>k.parentId===i.id&&takesOf(k.id).length));if(!itemById(S.cur))S.cur=(visibleItems()[0]||{}).id||null;save();renderAll();toast(`Removed ${before-S.items.length}`);closeM("#scriptModal");});
 $("#exportBtn").onclick=()=>{$("#exportStatus").textContent="";builtZip=null;$("#exportSave").hidden=true;$("#exportShare").hidden=true;openM("#exportModal");};
 $("#exportCancel").onclick=()=>closeM("#exportModal");
 $("#exportSave").onclick=async()=>{ if(!builtZip)return; const ok=await download(builtZip.blob,builtZip.name); if(ok)$("#exportStatus").textContent=`Saved. ${builtZip.info}.`; };
@@ -940,7 +872,6 @@ if(window.claude&&window.claude.use){ const b=$("#dlBoothBtn"); b.hidden=false; 
   try{ await DB.open(); }catch(e){ document.body.insertAdjacentHTML("afterbegin",`<div class="banner">This browser blocked storage, so takes won't be saved between sessions. Try Chrome or Edge.</div>`); }
   let st=null; try{ st=DB.db?await DB.get("meta","state"):null; TAKES=DB.db?await DB.all("takes"):[]; }catch(e){}
   if(st){ S.items=st.items||[]; S.cur=st.cur; S.filter=st.filter||"all"; S.baked=st.baked||0; S.settings={...DEFAULT_SETTINGS,...(st.settings||{})}; }
-  if(!S.items.some(i=>i.kind==="sfx")) S.items=S.items.concat(buildSfxItems());
   applyBaked();
   if(!itemById(S.cur)) S.cur=(orderedItems()[0]||{}).id||null;
   document.querySelectorAll(".tabs button").forEach(x=>x.classList.toggle("on",x.dataset.f===S.filter));

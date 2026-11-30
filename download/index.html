@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Worm Man VO Files</title>
+<meta name="robots" content="noindex">
+<style>
+:root{--bg:#14110f;--panel:#1e1a17;--panel2:#272220;--line:#3a332e;--text:#f1e9e1;--dim:#a89d92;--faint:#6f655c;--accent:#e39a6b;--ok:#7cc48a;--mono:ui-monospace,SFMono-Regular,Consolas,monospace;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:860px;margin:0 auto;padding-block:32px 60px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1{margin:0;font-size:clamp(26px,5vw,38px);text-wrap:balance} h1 span{color:var(--accent)}
+.sub{color:var(--dim);margin:6px 0 22px}
+.hero{display:flex;flex-wrap:wrap;gap:14px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+.hero .meta{flex:1;min-width:200px;color:var(--dim);font-variant-numeric:tabular-nums}
+.hero .meta b{color:var(--text);font-size:18px;display:block}
+button,a.btn{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 14px;cursor:pointer;text-decoration:none;display:inline-block}
+button:hover,a.btn:hover{border-color:var(--faint)}
+button:focus-visible,a.btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button.primary{background:var(--accent);border-color:var(--accent);color:#1b120c;font-weight:700;font-size:17px;padding:14px 24px}
+button:disabled{opacity:.5;cursor:default}
+#status{width:100%;color:var(--dim);font-size:14px;min-height:1.2em}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);margin:30px 0 8px;display:flex;justify-content:space-between;gap:10px}
+h2 small{font-size:12px;letter-spacing:0;text-transform:none;color:var(--faint)}
+.row{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:12px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--line)}
+.row .play{width:38px;height:38px;border-radius:50%;padding:0}
+.row .fn{font-family:var(--mono);font-size:13px;color:var(--accent);overflow-wrap:anywhere}
+.row .tx{font-size:14px;color:var(--dim);overflow-wrap:anywhere}
+.row .sec{font-family:var(--mono);font-size:12px;color:var(--faint);font-variant-numeric:tabular-nums}
+.row a.btn{padding:5px 10px;font-size:13px}
+.empty{background:var(--panel);border:1px dashed var(--line);border-radius:14px;padding:28px;text-align:center;color:var(--dim)}
+@media (max-width:560px){.row{grid-template-columns:auto minmax(0,1fr) auto}.row .sec{display:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1><span>WORM MAN</span> voice files</h1>
+  <p class="sub">Recorded for LOOK AT THEM GO. Lines are named the way the game names its takes (ramble01, fly03 ...). Every file is a trimmed, processed mono WAV.</p>
+  <div class="hero" id="hero">
+    <div class="meta" id="meta"><b>Loading…</b></div>
+    <button class="primary" id="all" disabled>Download all</button>
+    <div id="status"></div>
+  </div>
+  <div id="lists"></div>
+</div>
+<script>
+"use strict";
+const $=s=>document.querySelector(s);
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xedb88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
+function crc32(u){let c=0xffffffff;for(let i=0;i<u.length;i++)c=CRC[(c^u[i])&255]^(c>>>8);return (c^0xffffffff)>>>0;}
+function makeZip(files){
+  const enc=new TextEncoder(), parts=[], central=[]; let off=0;
+  const d=new Date(), dt=((d.getHours()<<11)|(d.getMinutes()<<5)|(d.getSeconds()>>1)), dd=(((d.getFullYear()-1980)<<9)|((d.getMonth()+1)<<5)|d.getDate());
+  for(const f of files){
+    const name=enc.encode(f.name), data=f.data, crc=crc32(data);
+    const h=new DataView(new ArrayBuffer(30));
+    h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(8,0,true);h.setUint16(10,dt,true);h.setUint16(12,dd,true);
+    h.setUint32(14,crc,true);h.setUint32(18,data.length,true);h.setUint32(22,data.length,true);h.setUint16(26,name.length,true);h.setUint16(28,0,true);
+    parts.push(new Uint8Array(h.buffer),name,data);
+    const c=new DataView(new ArrayBuffer(46));
+    c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);c.setUint16(10,0,true);c.setUint16(12,dt,true);c.setUint16(14,dd,true);
+    c.setUint32(16,crc,true);c.setUint32(20,data.length,true);c.setUint32(24,data.length,true);c.setUint16(28,name.length,true);c.setUint32(42,off,true);
+    central.push(new Uint8Array(c.buffer),name);
+    off+=30+name.length+data.length;
+  }
+  let csize=0;for(const c of central)csize+=c.length;
+  const e=new DataView(new ArrayBuffer(22));
+  e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,csize,true);e.setUint32(16,off,true);
+  return new Blob([...parts,...central,new Uint8Array(e.buffer)],{type:"application/zip"});
+}
+
+let FILES=[]; let audio=null, playingBtn=null;
+const GROUPS=[["Lines","Lines"],["Sounds/Grunts","Grunts"],["Sounds/Deaths","Death sounds"],["Sounds/Misc","Misc Worm Man sounds"],["Sounds/Other","Other sounds"]];
+function fmtMB(b){return (b/1048576).toFixed(1)+" MB";}
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;}
+async function load(){
+  let data=null;
+  try{ const r=await fetch("files.json",{cache:"no-store"}); if(r.ok) data=await r.json(); }catch(e){}
+  if(!data||!data.files||!data.files.length){
+    $("#hero").hidden=true;
+    const e=el("div","empty","Nothing here yet. Once Shawn delivers the recordings, they'll show up on this page with a Download all button.");
+    $("#lists").appendChild(e); return;
+  }
+  FILES=data.files;
+  const total=FILES.reduce((m,f)=>m+(f.bytes||0),0);
+  const meta=$("#meta"); meta.textContent="";
+  meta.appendChild(el("b",null,`${FILES.length} files · ${fmtMB(total)}`));
+  if(data.updated) meta.appendChild(el("span",null,"Updated "+new Date(data.updated).toLocaleString([], {dateStyle:"medium",timeStyle:"short"})));
+  $("#all").disabled=false;
+  for(const [prefix,title] of GROUPS){
+    const fs=FILES.filter(f=>f.path.startsWith(prefix+"/")); if(!fs.length) continue;
+    const h=el("h2",null,title); h.appendChild(el("small",null,fs.length+" file"+(fs.length===1?"":"s"))); $("#lists").appendChild(h);
+    for(const f of fs){
+      const row=el("div","row");
+      const pb=el("button","play","▶"); pb.title="Play"; pb.setAttribute("aria-label","Play "+f.name);
+      pb.onclick=()=>{ if(playingBtn===pb&&audio&&!audio.paused){audio.pause();pb.textContent="▶";playingBtn=null;return;}
+        if(audio)audio.pause(); if(playingBtn)playingBtn.textContent="▶";
+        audio=new Audio("files/"+f.path.split("/").map(encodeURIComponent).join("/")); audio.play().catch(()=>{}); pb.textContent="■"; playingBtn=pb; audio.onended=()=>{pb.textContent="▶";playingBtn=null;}; };
+      const mid=el("div"); mid.appendChild(el("div","fn",f.name)); if(f.text) mid.appendChild(el("div","tx",f.text));
+      const a=el("a","btn","Download"); a.href="files/"+f.path.split("/").map(encodeURIComponent).join("/"); a.download=f.name;
+      row.append(pb,mid,el("span","sec",f.seconds?f.seconds+" s":""),a);
+      $("#lists").appendChild(row);
+    }
+  }
+}
+$("#all").onclick=async()=>{
+  const b=$("#all"), st=$("#status"); b.disabled=true;
+  try{
+    const out=[];
+    for(let i=0;i<FILES.length;i++){
+      const f=FILES[i]; st.textContent=`Getting ${i+1} of ${FILES.length}…`;
+      const r=await fetch("files/"+f.path.split("/").map(encodeURIComponent).join("/")); if(!r.ok) throw new Error(f.name+" ("+r.status+")");
+      out.push({name:"WormMan_VO/"+f.path,data:new Uint8Array(await r.arrayBuffer())});
+    }
+    st.textContent="Zipping…";
+    const zip=makeZip(out);
+    const a=document.createElement("a"); a.href=URL.createObjectURL(zip); a.download="WormMan_VO.zip"; document.body.appendChild(a); a.click();
+    setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},10000);
+    st.textContent=`Downloaded WormMan_VO.zip (${fmtMB(zip.size)}).`;
+  }catch(e){ st.textContent="Download failed: "+(e.message||e)+". Try again, or download files one by one below."; }
+  b.disabled=false;
+};
+load();
+</script>
+</body>
+</html>
